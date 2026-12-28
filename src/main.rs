@@ -1,8 +1,16 @@
-use std::time::Instant;
 use kiss3d::egui;
 use kiss3d::egui::{FontFamily, FontId, TextStyle};
 use kiss3d::prelude::*;
+use std::time::Instant;
 
+pub struct PoleCartConfig {
+    pub state: [f64; 4], // [x, dx, t, dt]
+    pub l: f64,
+    pub f: f64,
+    pub pm: f64,
+    pub cm: f64,
+    pub g: f64,
+}
 
 pub struct PoleCart {
     pub state: [f64; 4], // [x, dx, t, dt]
@@ -12,18 +20,17 @@ pub struct PoleCart {
     pub cm: f64,
     pub g: f64,
     pub timer: Instant,
+    initial_config: PoleCartConfig,
 }
 
 impl PoleCart {
-    pub fn new(x: f64, dx: f64, t: f64, dt: f64, l: f64, pm: f64, cm: f64, g: f64) -> Self {
+    pub fn new(config: PoleCartConfig) -> Self {
         Self {
-            state: [x, dx, t, dt],
-            l,
-            f: 0.0,
-            pm,
-            cm,
-            g,
+            state: config.state,
+            l: config.l,
+
             timer: Instant::now(),
+            initial_config,
         }
     }
 
@@ -68,24 +75,43 @@ impl PoleCart {
         let pivot = Vec2::new(self.state[0] as f32, 0.0);
         let end = Vec2::new(
             (self.state[0] - self.l * self.state[2].sin()) as f32,
-            (self.l * self.state[2].cos()) as f32
+            (self.l * self.state[2].cos()) as f32,
         );
         (pivot, end)
     }
+
+    pub fn reset(&mut self) {
+        self.state = [0.0; 4];
+        self.l = 0.0;
+        self.f = 0.0;
+        self.pm = 0.0;
+        self.cm = 0.0;
+        self.g = 9.8;
+        self.timer = Instant::now();
+    }
+}
+fn mono_grid(ui: &mut egui::Ui, header: &str, grid: &[(&str, String)]) {
+    egui::CollapsingHeader::new(header)
+        .default_open(true)
+        .show(ui, |ui| {
+            egui::Grid::new(header)
+                .num_columns(2)
+                .spacing([8.0, 4.0])
+                .show(ui, |ui| {
+                    for (label, value) in grid {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(*label);
+                        });
+                        ui.monospace(value);
+                        ui.end_row();
+                    }
+                });
+        });
 }
 
 #[kiss3d::main]
 async fn main() {
-    let mut pole_cart = PoleCart::new(
-        0.0,
-        0.5,
-        0.0,
-        0.0,
-        1.0,
-        10.0,
-        20.0,
-        9.8,
-    );
+    let mut pole_cart = PoleCart::new(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, 20.0, 9.8);
 
     let mut window = Window::new("Pendulum Sim").await;
     let mut camera = PanZoomCamera2d::new(Vec2::default(), 150.0);
@@ -96,15 +122,38 @@ async fn main() {
         .translate(Vec2::new(pole_cart.state[0] as f32, 0.0));
     let mut paused = false;
 
+    let mut left_held = false;
+    let mut right_held = false;
+    let mut reset = false;
     pole_cart.timer = Instant::now(); // ignore setup time
     while window.render_2d(&mut scene, &mut camera).await {
         for event in window.events().iter() {
-            if let WindowEvent::MouseButton(MouseButton::Button1, Action::Release, _) = event.value {
-                paused = !paused;
+            match event.value {
+                WindowEvent::Key(Key::Left, Action::Press, _) => left_held = true,
+                WindowEvent::Key(Key::Left, Action::Release, _) => left_held = false,
+                WindowEvent::Key(Key::Right, Action::Press, _) => right_held = true,
+                WindowEvent::Key(Key::Right, Action::Release, _) => right_held = false,
+                WindowEvent::Key(Key::R, Action::Press, _) => reset = true,
+                WindowEvent::Key(Key::R, Action::Release, _) => reset = false,
+                WindowEvent::MouseButton(MouseButton::Button2, Action::Release, _) => {
+                    paused = !paused;
+                }
+                _ => {}
             }
         }
 
+        let force = match (left_held, right_held) {
+            (true, false) => -80.0,
+            (false, true) => 80.0,
+            _ => 0.0,
+        };
+
+        if reset {
+            pole_cart.reset()
+        }
+
         if !paused {
+            pole_cart.f = force;
             pole_cart.step_rk4();
         } else {
             pole_cart.timer = Instant::now()
@@ -116,10 +165,9 @@ async fn main() {
 
         window.draw_ui(|ctx| {
             ctx.all_styles_mut(|style| {
-                style.text_styles.insert(
-                    TextStyle::Body,
-                    FontId::new(16.0, FontFamily::Proportional),
-                );
+                style
+                    .text_styles
+                    .insert(TextStyle::Body, FontId::new(16.0, FontFamily::Proportional));
                 style.text_styles.insert(
                     TextStyle::Heading,
                     FontId::new(20.0, FontFamily::Proportional),
@@ -134,16 +182,34 @@ async fn main() {
                 );
             });
 
-            egui::Window::new("Debug").default_width(300.0).show(ctx, |ui| {
-                egui::CollapsingHeader::new("State")
-                    .default_open(true)
-                    .show(ui, |ui| {
-                    ui.label(format!("  x: {:.5?}", pole_cart.state[0]));
-                    ui.label(format!("dx: {:.5?}", pole_cart.state[1]));
-                    ui.label(format!("  t: {:.5?}", pole_cart.state[2]));
-                    ui.label(format!("dt: {:.5?}", pole_cart.state[3]));
-                }).fully_open()
-            });
+            egui::Window::new("Debug")
+                .default_width(150.0)
+                .show(ctx, |ui| {
+                    mono_grid(
+                        ui,
+                        "Pole Cart State Grid",
+                        &[
+                            ("x:", format!("{:.5}", pole_cart.state[0])),
+                            ("dx:", format!("{:.5}", pole_cart.state[1])),
+                            ("t:", format!("{:.5}", pole_cart.state[2])),
+                            ("dt:", format!("{:.5}", pole_cart.state[3])),
+                            ("l:", format!("{:.5}", pole_cart.l)),
+                            ("f:", format!("{:.5}", pole_cart.f)),
+                            ("pm:", format!("{:.5}", pole_cart.pm)),
+                            ("cm:", format!("{:.5}", pole_cart.cm)),
+                            ("g:", format!("{:.5}", pole_cart.g)),
+                        ],
+                    );
+                    mono_grid(
+                        ui,
+                        "Window State Grid",
+                        &[
+                            ("Paused:", format!("{}", paused)),
+                            ("Left:", format!("{}", left_held)),
+                            ("Right:", format!("{}", right_held)),
+                        ],
+                    )
+                });
         })
     }
 }
