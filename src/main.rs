@@ -12,6 +12,19 @@ pub struct PoleCartConfig {
     pub g: f64,
 }
 
+impl Default for PoleCartConfig {
+    fn default() -> Self {
+        PoleCartConfig {
+            state: [0.0, 0.0, 0.0, 0.0],
+            l: 1.0,
+            f: 0.0,
+            pm: 10.0,
+            cm: 20.0,
+            g: 9.81,
+        }
+    }
+}
+
 pub struct PoleCart {
     pub state: [f64; 4], // [x, dx, t, dt]
     pub l: f64,
@@ -28,9 +41,12 @@ impl PoleCart {
         Self {
             state: config.state,
             l: config.l,
-
+            f: config.f,
+            pm: config.pm,
+            cm: config.cm,
+            g: config.g,
             timer: Instant::now(),
-            initial_config,
+            initial_config: config,
         }
     }
 
@@ -81,15 +97,16 @@ impl PoleCart {
     }
 
     pub fn reset(&mut self) {
-        self.state = [0.0; 4];
-        self.l = 0.0;
-        self.f = 0.0;
-        self.pm = 0.0;
-        self.cm = 0.0;
-        self.g = 9.8;
+        self.state = self.initial_config.state;
+        self.l = self.initial_config.l;
+        self.f = self.initial_config.f;
+        self.pm = self.initial_config.pm;
+        self.cm = self.initial_config.cm;
+        self.g = self.initial_config.g;
         self.timer = Instant::now();
     }
 }
+
 fn mono_grid(ui: &mut egui::Ui, header: &str, grid: &[(&str, String)]) {
     egui::CollapsingHeader::new(header)
         .default_open(true)
@@ -111,7 +128,9 @@ fn mono_grid(ui: &mut egui::Ui, header: &str, grid: &[(&str, String)]) {
 
 #[kiss3d::main]
 async fn main() {
-    let mut pole_cart = PoleCart::new(0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, 20.0, 9.8);
+    let mut config = PoleCartConfig::default();
+    config.state[2] = 0.01;
+    let mut pole_cart = PoleCart::new(config);
 
     let mut window = Window::new("Pendulum Sim").await;
     let mut camera = PanZoomCamera2d::new(Vec2::default(), 150.0);
