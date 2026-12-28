@@ -2,6 +2,7 @@ use std::f32::consts::PI;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use crate::constants::PIXELS_PER_METER;
 use crate::pendulum::{self, Pendulum};
 use nalgebra::vector;
 use speedy2d::color::Color;
@@ -22,7 +23,7 @@ impl Handler {
             vector![0.0, 0.0],
             vector![0.0, 0.0],
             vector![0.0, 0.0],
-            vector![0.0, -1.0],
+            vector![1.0, 0.0],
             0.0,
             0.0,
             10.0,
@@ -56,7 +57,13 @@ impl WindowHandler for Handler {
         let (bob_loc, bob_rad) = self.pendulum.get_bob_drawing();
         let origin = self.pendulum.get_origin_loc();
 
-        println!("{:.2?}", self.pendulum);
+        println!("system energy: {:.2?}", self.pendulum.get_total_energy());
+        println!(
+            "kinetic: {:.2}, potential: {:.2}",
+            self.pendulum.kinetic_energy, self.pendulum.potential_energy
+        );
+
+        println!();
 
         // draw
         g.draw_circle(
@@ -69,6 +76,8 @@ impl WindowHandler for Handler {
             bob_rad,
             Color::WHITE,
         );
+
+        // sleep(Duration::from_micros(500));
 
         h.request_redraw();
     }

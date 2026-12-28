@@ -10,9 +10,9 @@ pub struct Pendulum {
     // meters / s
     origin_velocity: Vector2<f32>,
     // meters / s ^2
-    origin_acceleration: Vector2<f32>,
+    pub origin_acceleration: Vector2<f32>,
     // meters
-    bob: Vector2<f32>,
+    pub bob: Vector2<f32>,
     // radians / s
     bob_omega: f32,
     // radians / s^2
@@ -23,6 +23,10 @@ pub struct Pendulum {
     bob_radius: f32,
     // meters
     length: f32,
+    // joules
+    pub kinetic_energy: f32,
+    // joules
+    pub potential_energy: f32,
 }
 
 impl Pendulum {
@@ -47,6 +51,8 @@ impl Pendulum {
             bob_mass,
             bob_radius,
             length,
+            kinetic_energy: 0.0,
+            potential_energy: 0.0,
         }
     }
 
@@ -58,9 +64,10 @@ impl Pendulum {
         let effective_accel = gravity - self.origin_acceleration;
 
         self.apply_acceleration(&effective_accel);
-        self.apply_air_res();
+        //self.apply_air_res();
         self.bob_omega += self.bob_alpha * dt;
         self.apply_omega(dt);
+        self.update_energy();
     }
 
     /// updates acceleration
@@ -85,8 +92,12 @@ impl Pendulum {
         self.bob = Rotation2::new(delta_theta) * self.bob
     }
 
-    fn get_bob_angle(&self) -> f32 {
+    pub fn get_bob_angle(&self) -> f32 {
         self.bob.y.atan2(self.bob.x)
+    }
+
+    pub fn get_vertical_angle(&self) -> f32 {
+        (-self.bob.x).atan2(self.bob.y)
     }
 
     /// Position, Radius
@@ -103,7 +114,15 @@ impl Pendulum {
         (location.x * PIXELS_PER_METER, location.y * PIXELS_PER_METER)
     }
 
-    pub fn set_origin(&mut self, x: f32, y: f32) {
-        self.origin = vector![x, y];
+    fn update_energy(&mut self) {
+        let height = self.bob.y + self.length;
+        println!("height: {height}");
+        self.potential_energy = self.bob_mass * height * 9.8;
+        self.kinetic_energy =
+            0.5 * self.bob_mass * (self.length * self.bob_omega) * (self.length * self.bob_omega)
+    }
+
+    pub fn get_total_energy(&self) -> f32 {
+        self.potential_energy + self.kinetic_energy
     }
 }
