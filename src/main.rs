@@ -1,6 +1,7 @@
 use kiss3d::egui;
 use kiss3d::egui::{FontFamily, FontId, TextStyle};
 use kiss3d::prelude::*;
+use std::f64::consts::PI;
 use std::time::Instant;
 
 pub struct PoleCartConfig {
@@ -87,6 +88,16 @@ impl PoleCart {
         }
     }
 
+    pub fn control(&mut self) {
+        if self.state[3] > 0.0 {
+            self.f = 100.0;
+        } else if self.state[3] < 0.0 {
+            self.f = -100.0;
+        } else {
+            self.f = 100.0;
+        }
+    }
+
     pub fn coordinates(&self) -> (Vec2, Vec2) {
         let pivot = Vec2::new(self.state[0] as f32, 0.0);
         let end = Vec2::new(
@@ -126,10 +137,34 @@ fn mono_grid(ui: &mut egui::Ui, header: &str, grid: &[(&str, String)]) {
         });
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Input {
+    Key(Key),
+    Mouse(MouseButton),
+}
+
+fn check_press(event: WindowEvent, target: Input) -> Option<bool> {
+    match event {
+        WindowEvent::Key(k, Action::Press, _) if Input::Key(k) == target => Some(true),
+        WindowEvent::Key(k, Action::Release, _) if Input::Key(k) == target => Some(false),
+        WindowEvent::MouseButton(b, Action::Press, _) if Input::Mouse(b) == target => Some(true),
+        WindowEvent::MouseButton(b, Action::Release, _) if Input::Mouse(b) == target => Some(false),
+        _ => None,
+    }
+}
+
+fn check_toggle(event: WindowEvent, target: Input, value: bool) -> bool {
+    match event {
+        WindowEvent::Key(k, Action::Release, _) if Input::Key(k) == target => !value,
+        WindowEvent::MouseButton(b, Action::Release, _) if Input::Mouse(b) == target => !value,
+        _ => value,
+    }
+}
+
 #[kiss3d::main]
 async fn main() {
     let mut config = PoleCartConfig::default();
-    config.state[2] = 0.01;
+    config.state[2] = PI/2.0;
     let mut pole_cart = PoleCart::new(config);
 
     let mut window = Window::new("Pendulum Sim").await;
@@ -139,29 +174,26 @@ async fn main() {
         .add_rectangle(0.25, 0.2)
         .set_color(NAVY)
         .translate(Vec2::new(pole_cart.state[0] as f32, 0.0));
-    let mut paused = false;
 
+    let mut control = false;
+    let mut input = false;
     let mut left_held = false;
     let mut right_held = false;
+    let mut paused = false;
     let mut reset = false;
+
     pole_cart.timer = Instant::now(); // ignore setup time
     while window.render_2d(&mut scene, &mut camera).await {
         for event in window.events().iter() {
-            match event.value {
-                WindowEvent::Key(Key::Left, Action::Press, _) => left_held = true,
-                WindowEvent::Key(Key::Left, Action::Release, _) => left_held = false,
-                WindowEvent::Key(Key::Right, Action::Press, _) => right_held = true,
-                WindowEvent::Key(Key::Right, Action::Release, _) => right_held = false,
-                WindowEvent::Key(Key::R, Action::Press, _) => reset = true,
-                WindowEvent::Key(Key::R, Action::Release, _) => reset = false,
-                WindowEvent::MouseButton(MouseButton::Button2, Action::Release, _) => {
-                    paused = !paused;
-                }
-                _ => {}
-            }
+            control = check_toggle(event.value, Input::Key(Key::C), control);
+            input = check_toggle(event.value, Input::Key(Key::I), input);
+            left_held = check_press(event.value, Input::Key(Key::Left)).unwrap_or(left_held);
+            right_held = check_press(event.value, Input::Key(Key::Right)).unwrap_or(right_held);
+            paused = check_toggle(event.value, Input::Key(Key::Space), paused);
+            reset = check_press(event.value, Input::Key(Key::R)).unwrap_or(reset);
         }
 
-        let force = match (left_held, right_held) {
+        let input_force = match (left_held, right_held) {
             (true, false) => -80.0,
             (false, true) => 80.0,
             _ => 0.0,
@@ -172,7 +204,15 @@ async fn main() {
         }
 
         if !paused {
-            pole_cart.f = force;
+            match (input, control) {
+                (true, false) => pole_cart.f = input_force,
+                (false, true) => pole_cart.control(),
+                (true, true) => {
+                    pole_cart.control();
+                    pole_cart.f += input_force;
+                },
+                _ => {},
+            }
             pole_cart.step_rk4();
         } else {
             pole_cart.timer = Instant::now()
@@ -224,6 +264,8 @@ async fn main() {
                         "Window State Grid",
                         &[
                             ("Paused:", format!("{}", paused)),
+                            ("Control:", format!("{}", control)),
+                            ("Input:", format!("{}", input)),
                             ("Left:", format!("{}", left_held)),
                             ("Right:", format!("{}", right_held)),
                         ],
