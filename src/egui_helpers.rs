@@ -11,8 +11,12 @@ pub fn check_press(event: WindowEvent, target: crate::Input) -> Option<bool> {
     match event {
         WindowEvent::Key(k, Action::Press, _) if crate::Input::Key(k) == target => Some(true),
         WindowEvent::Key(k, Action::Release, _) if crate::Input::Key(k) == target => Some(false),
-        WindowEvent::MouseButton(b, Action::Press, _) if crate::Input::Mouse(b) == target => Some(true),
-        WindowEvent::MouseButton(b, Action::Release, _) if crate::Input::Mouse(b) == target => Some(false),
+        WindowEvent::MouseButton(b, Action::Press, _) if crate::Input::Mouse(b) == target => {
+            Some(true)
+        }
+        WindowEvent::MouseButton(b, Action::Release, _) if crate::Input::Mouse(b) == target => {
+            Some(false)
+        }
         _ => None,
     }
 }
@@ -20,11 +24,19 @@ pub fn check_press(event: WindowEvent, target: crate::Input) -> Option<bool> {
 pub fn check_toggle(event: WindowEvent, target: crate::Input, value: bool) -> bool {
     match event {
         WindowEvent::Key(k, Action::Release, _) if crate::Input::Key(k) == target => !value,
-        WindowEvent::MouseButton(b, Action::Release, _) if crate::Input::Mouse(b) == target => !value,
+        WindowEvent::MouseButton(b, Action::Release, _) if crate::Input::Mouse(b) == target => {
+            !value
+        }
         _ => value,
     }
 }
 
+pub fn labeled_drag_val(ui: &mut egui::Ui, title: &str, value: &mut f64, speed: f64) {
+    ui.horizontal(|ui| {
+        ui.label(format!("{}:", title));
+        ui.add(egui::DragValue::new(value).speed(speed));
+    });
+}
 
 pub fn mono_grid(ui: &mut egui::Ui, header: &str, grid: &[(&str, String)]) {
     egui::CollapsingHeader::new(header)

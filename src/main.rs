@@ -14,6 +14,8 @@ async fn main() {
     let mut window = Window::new("Pendulum Sim").await;
     let mut camera = PanZoomCamera2d::new(Vec2::default(), 150.0);
     let mut scene = SceneNode2d::empty();
+    scene.add_rectangle(0.5, 0.01).set_color(WHITE);
+    scene.add_rectangle(0.01, 0.5).set_color(WHITE);
 
     let mut control = false;
     let mut input = false;
@@ -21,9 +23,14 @@ async fn main() {
     let mut right_held = false;
     let mut paused = false;
     let mut reset = false;
+    let mut k_swing = 200.0;
+    let mut max_force = 175.0;
+    let mut kpx = 10.0;
+    let mut kdx = 30.0;
 
     let mut config = PoleCartConfig::default();
-    config.state[2] = PI/2.0;
+    config.state[0] = -2.0;
+    config.state[2] = PI;
     let mut pole_cart = PoleCart::new(config);
     let mut cart = scene
         .add_rectangle(0.25, 0.2)
@@ -54,12 +61,12 @@ async fn main() {
         if !paused {
             match (input, control) {
                 (true, false) => pole_cart.f = input_force,
-                (false, true) => pole_cart.control(),
+                (false, true) => pole_cart.control(k_swing, max_force, kpx, kdx),
                 (true, true) => {
-                    pole_cart.control();
+                    pole_cart.control(k_swing, max_force, kpx, kdx);
                     pole_cart.f += input_force;
                 },
-                _ => {},
+                (false, false) => pole_cart.f = 0.0,
             }
             pole_cart.step_rk4();
         } else {
@@ -107,6 +114,10 @@ async fn main() {
                             ("g:", format!("{:.5}", pole_cart.g)),
                         ],
                     );
+                    labeled_drag_val(ui, "k_swing", &mut k_swing, 0.05);
+                    labeled_drag_val(ui, "max_force", &mut max_force, 0.05);
+                    labeled_drag_val(ui, "kpx", &mut kpx, 0.05);
+                    labeled_drag_val(ui, "kdx", &mut kdx, 0.05);
                     mono_grid(
                         ui,
                         "Window State Grid",

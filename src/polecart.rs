@@ -1,5 +1,7 @@
-use std::time::Instant;
 use kiss3d::glamx::Vec2;
+use std::cmp::max;
+use std::f64::consts::PI;
+use std::time::Instant;
 
 pub struct PoleCartConfig {
     pub state: [f64; 4], // [x, dx, t, dt]
@@ -10,9 +12,9 @@ pub struct PoleCartConfig {
     pub g: f64,
 }
 
-impl Default for crate::PoleCartConfig {
+impl Default for PoleCartConfig {
     fn default() -> Self {
-        crate::PoleCartConfig {
+        PoleCartConfig {
             state: [0.0, 0.0, 0.0, 0.0],
             l: 1.0,
             f: 0.0,
@@ -31,11 +33,11 @@ pub struct PoleCart {
     pub cm: f64,
     pub g: f64,
     pub timer: Instant,
-    initial_config: crate::PoleCartConfig,
+    initial_config: PoleCartConfig,
 }
 
-impl crate::PoleCart {
-    pub fn new(config: crate::PoleCartConfig) -> Self {
+impl PoleCart {
+    pub fn new(config: PoleCartConfig) -> Self {
         Self {
             state: config.state,
             l: config.l,
@@ -85,14 +87,41 @@ impl crate::PoleCart {
         }
     }
 
-    pub fn control(&mut self) {
-        if self.state[3] > 0.0 {
-            self.f = 100.0;
-        } else if self.state[3] < 0.0 {
-            self.f = -100.0;
-        } else {
-            self.f = 100.0;
+    pub fn control(&mut self, k_swing: f64, max_force: f64, kpx: f64, kdx: f64) {
+        self.swing_up(k_swing, max_force, kpx, kdx);
+        // if wrap_angle(self.state[2]).abs() > 15.0_f64.to_radians() {
+        //     self.swing_up();
+        // }
+    }
+
+    fn swing_up(&mut self, k_swing: f64, max_force: f64, kpx: f64, kdx: f64) {
+        let x = self.state[0];
+        let dx = self.state[1];
+        let t = self.state[2];
+        let tc = t.cos();
+        let dt = self.state[3];
+
+        let inertia = (1.0 / 3.0) * self.pm * self.l * self.l;
+        let kinetic = 0.5 * inertia * dt * dt;
+        let potential = self.pm * self.g * 0.5 * self.l * tc;
+        let current = kinetic + potential;
+
+        let desired = self.pm * self.g * 0.5 * self.l;
+        let err = current - desired;
+
+        if dt.abs() < 1e-3 && err.abs() > 0.05 {
+            println!("kick");
+            if self.state[0] > 0.0 {
+                self.f = -max_force;
+            } else {
+                self.f = max_force;
+            }
+            return;
         }
+
+        let force = -(k_swing * err * dt * tc).clamp(-max_force, max_force);
+        let centering_force = -kpx * x - kdx * dx;
+        self.f = (force + centering_force).clamp(-max_force, max_force);
     }
 
     pub fn coordinates(&self) -> (Vec2, Vec2) {
@@ -113,4 +142,8 @@ impl crate::PoleCart {
         self.g = self.initial_config.g;
         self.timer = Instant::now();
     }
+}
+
+pub fn wrap_angle(theta: f64) -> f64 {
+    (theta + PI).rem_euclid(2.0 * PI) - PI
 }
