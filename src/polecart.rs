@@ -107,7 +107,7 @@ impl PoleCart {
         let current = kinetic + potential;
 
         let desired = self.pm * self.g * 0.5 * self.l;
-        let err = current - desired;
+        let err = desired - current;
 
         if dt.abs() < 1e-3 && err.abs() > 0.05 {
             println!("kick");
@@ -119,7 +119,7 @@ impl PoleCart {
             return;
         }
 
-        let force = -(k_swing * err * dt * tc).clamp(-max_force, max_force);
+        let force = (k_swing * err * dt * tc).clamp(-max_force, max_force);
         let centering_force = -kpx * x - kdx * dx;
         self.f = (force + centering_force).clamp(-max_force, max_force);
     }
